@@ -369,10 +369,32 @@ export interface VpnServiceConfig {
   protocols: string[];
 }
 
+// Конфигурация WireGuard
+export interface WireGuardConfig {
+  listenPort: number;
+  network: {
+    cidr: string;
+  };
+  serverAddress: string;
+  endpoint: string;
+  dns: string[];
+  routing: {
+    allowInternet: boolean;
+  };
+}
+
+// Конфигурация VPN
+export interface VpnProtocolConfig {
+  protocol: 'wireguard' | 'openvpn';
+  wg?: WireGuardConfig;
+  // В будущем можно добавить ovpn?: OpenVPNConfig;
+}
+
 export interface CreateServerState {
-  currentStep: 1 | 2 | 3 | 4;
+  currentStep: 1 | 2 | 3 | 4 | 5;
   connectionData: ServerConnectionData | null;
   connectionResult: ServerConnectionResult | null;
+  protocolConfig: VpnProtocolConfig | null;
   deploymentResult: WireGuardDeploymentResult | null;
   testingResult: ServerTestingResult | null;
   serviceConfig: VpnServiceConfig | null;

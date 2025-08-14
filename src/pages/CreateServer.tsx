@@ -13,11 +13,13 @@ import {
 import type { 
   CreateServerState,
   ServerConnectionData,
-  VpnServiceConfig
+  VpnServiceConfig,
+  VpnProtocolConfig
 } from '../utils/types';
 import {
   ProgressBar,
   ConnectionStep,
+  ConfigurationStep,
   WireGuardDeploymentStep,
   TestingStep,
   ServiceConfigurationStep
@@ -31,6 +33,7 @@ const CreateServer: React.FC = () => {
     currentStep: 1,
     connectionData: null,
     connectionResult: null,
+    protocolConfig: null,
     deploymentResult: null,
     testingResult: null,
     serviceConfig: null,
@@ -47,6 +50,22 @@ const CreateServer: React.FC = () => {
       password: '',
       hostKey: {
         verify: 'accept-new'
+      }
+    }
+  });
+
+  const [protocolForm, setProtocolForm] = useState<VpnProtocolConfig>({
+    protocol: 'wireguard',
+    wg: {
+      listenPort: 51820,
+      network: {
+        cidr: "10.8.0.0/24"
+      },
+      serverAddress: "10.8.0.1/24",
+      endpoint: "vpn.example.com:51820", // будет обновлен автоматически при получении IP
+      dns: ["1.1.1.1", "8.8.8.8"],
+      routing: {
+        allowInternet: true
       }
     }
   });
@@ -116,7 +135,26 @@ const CreateServer: React.FC = () => {
     }
   };
 
-     // Обработчики для шага 2 - Развертывание WireGuard
+  // Обработчик изменения конфигурации протокола
+  const handleProtocolConfigChange = (config: VpnProtocolConfig) => {
+    setProtocolForm(config);
+    setState(prev => ({
+      ...prev,
+      protocolConfig: config
+    }));
+  };
+
+  // Обработчики для шага 2 - Настройка конфигурации протокола
+  const handleConfigurationSubmit = async () => {
+    setState(prev => ({ 
+      ...prev, 
+      protocolConfig: protocolForm,
+      currentStep: 3
+    }));
+    notifications.general.success('Конфигурация протокола сохранена!');
+  };
+
+     // Обработчики для шага 3 - Развертывание WireGuard
    const handleWireGuardDeploy = async () => {
      if (!state.connectionResult?.details?.resolvedIp) return;
      
@@ -138,7 +176,7 @@ const CreateServer: React.FC = () => {
          ...prev,
          deploymentResult: result,
          isProcessing: false,
-         currentStep: result.success ? 3 : 2
+         currentStep: result.success ? 4 : 3
        }));
        
        if (result.success) {
@@ -152,7 +190,7 @@ const CreateServer: React.FC = () => {
      }
    };
 
-     // Обработчики для шага 3 - Тестирование
+     // Обработчики для шага 4 - Тестирование
    const startServerTesting = async () => {
      if (!state.connectionResult?.details?.resolvedIp) return;
      
@@ -174,7 +212,7 @@ const CreateServer: React.FC = () => {
          ...prev,
          testingResult: result,
          isProcessing: false,
-         currentStep: result.success ? 4 : 3
+         currentStep: result.success ? 5 : 4
        }));
        
        if (result.success) {
@@ -188,14 +226,14 @@ const CreateServer: React.FC = () => {
      }
    };
 
-  // Запуск тестирования при переходе на шаг 3
+  // Запуск тестирования при переходе на шаг 4
   useEffect(() => {
-    if (state.currentStep === 3 && !state.testingResult && !state.isProcessing) {
+    if (state.currentStep === 4 && !state.testingResult && !state.isProcessing) {
       startServerTesting();
     }
   }, [state.currentStep]);
 
-  // Обработчики для шага 4 - Настройка сервиса
+  // Обработчики для шага 5 - Настройка сервиса
   const handleServiceSubmit = async () => {
     if (!state.connectionResult?.details?.resolvedIp) return;
     
@@ -272,8 +310,19 @@ const CreateServer: React.FC = () => {
           />
         )}
 
-        {/* Шаг 2: Развертывание WireGuard */}
+        {/* Шаг 2: Настройка конфигурации */}
         {state.currentStep === 2 && (
+          <ConfigurationStep
+            protocolConfig={state.protocolConfig}
+            isProcessing={state.isProcessing}
+            serverIp={state.connectionResult?.details?.resolvedIp}
+            onConfigChange={handleProtocolConfigChange}
+            onSubmit={handleConfigurationSubmit}
+          />
+        )}
+
+        {/* Шаг 3: Развертывание WireGuard */}
+        {state.currentStep === 3 && (
           <WireGuardDeploymentStep
             deploymentResult={state.deploymentResult}
             isProcessing={state.isProcessing}
@@ -284,8 +333,8 @@ const CreateServer: React.FC = () => {
 
 
 
-        {/* Шаг 3: Тестирование */}
-        {state.currentStep === 3 && (
+        {/* Шаг 4: Тестирование */}
+        {state.currentStep === 4 && (
           <TestingStep
             testingResult={state.testingResult}
             isProcessing={state.isProcessing}
@@ -293,8 +342,8 @@ const CreateServer: React.FC = () => {
           />
         )}
 
-        {/* Шаг 4: Настройка VPN-сервиса */}
-        {state.currentStep === 4 && (
+        {/* Шаг 5: Настройка VPN-сервиса */}
+        {state.currentStep === 5 && (
           <ServiceConfigurationStep
             serviceForm={serviceForm}
             availableFeatures={availableFeatures}
