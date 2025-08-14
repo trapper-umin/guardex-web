@@ -290,19 +290,40 @@ export interface SubscriptionPlan {
 
 // Типы для процесса создания сервера
 export interface ServerConnectionData {
-  ip: string;
-  rootPassword: string;
+  ssh: {
+    host: string;
+    port: number;
+    user: string;
+    auth: 'password' | 'key';
+    password?: string;
+    privateKey?: string;
+    passphrase?: string;
+    sudoPassword?: string;
+    hostKey: {
+      verify: 'accept-new' | 'strict' | 'insecure';
+      fingerprintSha256?: string;
+    };
+  };
 }
 
 export interface ServerConnectionResult {
   success: boolean;
-  error?: string;
-  serverInfo?: {
-    ip: string;
-    os: string;
-    region: string;
-    provider: string;
+  checks: {
+    dns: boolean;
+    tcp: boolean;
+    sshHandshake: boolean;
+    auth: boolean;
   };
+  details: {
+    resolvedIp?: string;
+    latencyMs?: number;
+    sshBanner?: string;
+    hostKey?: {
+      type: string;
+      fingerprintSha256: string;
+    };
+  };
+  warnings: string[];
 }
 
 export interface WireGuardDeploymentStep {

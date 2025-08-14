@@ -39,8 +39,16 @@ const CreateServer: React.FC = () => {
 
   // Формы для каждого шага
   const [connectionForm, setConnectionForm] = useState<ServerConnectionData>({
-    ip: '',
-    rootPassword: ''
+    ssh: {
+      host: '',
+      port: 22,
+      user: 'root',
+      auth: 'password',
+      password: '',
+      hostKey: {
+        verify: 'accept-new'
+      }
+    }
   });
 
   const [serviceForm, setServiceForm] = useState<VpnServiceConfig>({
@@ -94,29 +102,14 @@ const CreateServer: React.FC = () => {
       
       if (result.success) {
         notifications.general.success('Подключение к серверу установлено!');
-        // Автоматически определяем страну и город из информации о сервере
-        if (result.serverInfo?.region) {
-          const regionMap: Record<string, {country: string, countryCode: string, city: string}> = {
-            'Frankfurt': { country: 'Германия', countryCode: 'DE', city: 'Frankfurt' },
-            'New York': { country: 'США', countryCode: 'US', city: 'New York' },
-            'London': { country: 'Великобритания', countryCode: 'GB', city: 'London' },
-            'Singapore': { country: 'Сингапур', countryCode: 'SG', city: 'Singapore' },
-            'Toronto': { country: 'Канада', countryCode: 'CA', city: 'Toronto' }
-          };
-          
-          const regionInfo = regionMap[result.serverInfo.region];
-          if (regionInfo) {
-            setServiceForm(prev => ({
-              ...prev,
-              country: regionInfo.country,
-              countryCode: regionInfo.countryCode,
-              city: regionInfo.city
-            }));
-          }
+        // Можно добавить логику для автоматического определения региона на основе IP
+        if (result.details.resolvedIp) {
+          // TODO: Добавить определение региона по IP
+          console.log('Сервер подключен:', result.details.resolvedIp);
         }
-             } else {
-         notifications.general.loadingError();
-       }
+      } else {
+        notifications.general.loadingError();
+      }
     } catch (error) {
       setState(prev => ({ ...prev, isProcessing: false }));
       notifications.general.loadingError();
@@ -125,13 +118,13 @@ const CreateServer: React.FC = () => {
 
      // Обработчики для шага 2 - Развертывание WireGuard
    const handleWireGuardDeploy = async () => {
-     if (!state.connectionResult?.serverInfo?.ip) return;
+     if (!state.connectionResult?.details?.resolvedIp) return;
      
      setState(prev => ({ ...prev, isProcessing: true }));
      
      try {
        const result = await deployWireGuardWithProgress(
-         state.connectionResult.serverInfo.ip,
+         state.connectionResult.details.resolvedIp,
          (progressResult) => {
            // Обновляем состояние в реальном времени
            setState(prev => ({
@@ -161,13 +154,13 @@ const CreateServer: React.FC = () => {
 
      // Обработчики для шага 3 - Тестирование
    const startServerTesting = async () => {
-     if (!state.connectionResult?.serverInfo?.ip) return;
+     if (!state.connectionResult?.details?.resolvedIp) return;
      
      setState(prev => ({ ...prev, isProcessing: true }));
      
      try {
        const result = await testServerReadinessWithProgress(
-         state.connectionResult.serverInfo.ip,
+         state.connectionResult.details.resolvedIp,
          (progressResult) => {
            // Обновляем состояние в реальном времени
            setState(prev => ({
@@ -204,12 +197,12 @@ const CreateServer: React.FC = () => {
 
   // Обработчики для шага 4 - Настройка сервиса
   const handleServiceSubmit = async () => {
-    if (!state.connectionResult?.serverInfo?.ip) return;
+    if (!state.connectionResult?.details?.resolvedIp) return;
     
     setState(prev => ({ ...prev, isProcessing: true }));
     
     try {
-      await createVpnService(serviceForm, state.connectionResult.serverInfo.ip);
+      await createVpnService(serviceForm, state.connectionResult.details.resolvedIp);
       notifications.general.success('VPN-сервис успешно создан!');
       navigate(ROUTES.SELLER_DASHBOARD);
     } catch (error) {
@@ -228,8 +221,20 @@ const CreateServer: React.FC = () => {
   };
 
   // Обработчики для форм
-  const handleConnectionFormChange = (field: keyof ServerConnectionData, value: string) => {
-    setConnectionForm(prev => ({ ...prev, [field]: value }));
+  const handleConnectionFormChange = (field: string, value: any) => {
+    setConnectionForm(prev => {
+      if (field.startsWith('ssh.')) {
+        const sshField = field.substring(4); // Убираем префикс 'ssh.'
+        return {
+          ...prev,
+          ssh: {
+            ...prev.ssh,
+            [sshField]: value
+          }
+        };
+      }
+      return prev;
+    });
   };
 
   const handleServiceFormChange = (field: keyof VpnServiceConfig, value: any) => {
@@ -272,7 +277,7 @@ const CreateServer: React.FC = () => {
           <WireGuardDeploymentStep
             deploymentResult={state.deploymentResult}
             isProcessing={state.isProcessing}
-            serverIp={state.connectionResult?.serverInfo?.ip || ''}
+            serverIp={state.connectionResult?.details?.resolvedIp || ''}
             onDeploy={handleWireGuardDeploy}
           />
         )}

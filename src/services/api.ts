@@ -11,9 +11,13 @@ import type {
   ServerConnectionData,
   ServerConnectionResult,
   WireGuardDeploymentResult,
+  WireGuardDeploymentStep,
   ServerTestingResult,
+  ServerTestResult,
   VpnServiceConfig,
-  PurchaseResponse
+  PurchaseResponse,
+  SubscriptionPlan,
+  CreateSubscriptionPlanForm
 } from "../utils/types";
 
 // Создаем базовый axios инстанс для интеграции с backend через API Gateway
@@ -255,94 +259,94 @@ export interface SessionResponse {
   current: boolean;
 }
 
-// Демонстрационные данные для VPN подписок
-const mockSubscriptions: VpnSubscription[] = [
-  {
-    id: '1',
-    name: 'Premium Germany VPN',
-    country: 'Germany',
-    countryCode: 'DE',
-    flag: '🇩🇪',
-    server: 'Berlin-Premium-01',
-    isActive: true,
-    daysLeft: 25,
-    expiresAt: new Date(Date.now() + 25 * 24 * 60 * 60 * 1000).toISOString(),
-    speed: '1 Gb/s',
-    ping: 25,
-    load: 35,
-    plan: 'premium',
-    price: 9.99,
-    currency: 'USD'
-  },
-  {
-    id: '2', 
-    name: 'Basic USA VPN',
-    country: 'United States',
-    countryCode: 'US', 
-    flag: '🇺🇸',
-    server: 'NewYork-Basic-03',
-    isActive: true,
-    daysLeft: 12,
-    expiresAt: new Date(Date.now() + 12 * 24 * 60 * 60 * 1000).toISOString(),
-    speed: '500 Mb/s',
-    ping: 45,
-    load: 68,
-    plan: 'basic',
-    price: 4.99,
-    currency: 'USD'
-  },
-  {
-    id: '3',
-    name: 'Enterprise Japan VPN',
-    country: 'Japan',
-    countryCode: 'JP',
-    flag: '🇯🇵',
-    server: 'Tokyo-Enterprise-01',
-    isActive: true,
-    daysLeft: 3,
-    expiresAt: new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toISOString(),
-    speed: '2 Gb/s',
-    ping: 15,
-    load: 22,
-    plan: 'enterprise',
-    price: 19.99,
-    currency: 'USD'
-  },
-  {
-    id: '4',
-    name: 'Premium UK VPN',
-    country: 'United Kingdom',
-    countryCode: 'GB',
-    flag: '🇬🇧',
-    server: 'London-Premium-02',
-    isActive: false,
-    daysLeft: 0,
-    expiresAt: new Date(Date.now() - 5 * 24 * 60 * 60 * 1000).toISOString(),
-    speed: '1 Gb/s',
-    ping: 30,
-    load: 45,
-    plan: 'premium',
-    price: 9.99,
-    currency: 'USD'
-  },
-  {
-    id: '5',
-    name: 'Basic Netherlands VPN',
-    country: 'Netherlands',
-    countryCode: 'NL',
-    flag: '🇳🇱',
-    server: 'Amsterdam-Basic-01',
-    isActive: true,
-    daysLeft: 18,
-    expiresAt: new Date(Date.now() + 18 * 24 * 60 * 60 * 1000).toISOString(),
-    speed: '300 Mb/s',
-    ping: 20,
-    load: 52,
-    plan: 'basic',
-    price: 4.99,
-    currency: 'USD'
-  }
-];
+// Демонстрационные данные для VPN подписок (не используются)
+// const mockSubscriptions: VpnSubscription[] = [
+//   {
+//     id: '1',
+//     name: 'Premium Germany VPN',
+//     country: 'Germany',
+//     countryCode: 'DE',
+//     flag: '🇩🇪',
+//     server: 'Berlin-Premium-01',
+//     isActive: true,
+//     daysLeft: 25,
+//     expiresAt: new Date(Date.now() + 25 * 24 * 60 * 60 * 1000).toISOString(),
+//     speed: '1 Gb/s',
+//     ping: 25,
+//     load: 35,
+//     plan: 'premium',
+//     price: 9.99,
+//     currency: 'USD'
+//   },
+//   {
+//     id: '2', 
+//     name: 'Basic USA VPN',
+//     country: 'United States',
+//     countryCode: 'US', 
+//     flag: '🇺🇸',
+//     server: 'NewYork-Basic-03',
+//     isActive: true,
+//     daysLeft: 12,
+//     expiresAt: new Date(Date.now() + 12 * 24 * 60 * 60 * 1000).toISOString(),
+//     speed: '500 Mb/s',
+//     ping: 45,
+//     load: 68,
+//     plan: 'basic',
+//     price: 4.99,
+//     currency: 'USD'
+//   },
+//   {
+//     id: '3',
+//     name: 'Enterprise Japan VPN',
+//     country: 'Japan',
+//     countryCode: 'JP',
+//     flag: '🇯🇵',
+//     server: 'Tokyo-Enterprise-01',
+//     isActive: true,
+//     daysLeft: 3,
+//     expiresAt: new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toISOString(),
+//     speed: '2 Gb/s',
+//     ping: 15,
+//     load: 22,
+//     plan: 'enterprise',
+//     price: 19.99,
+//     currency: 'USD'
+//   },
+//   {
+//     id: '4',
+//     name: 'Premium UK VPN',
+//     country: 'United Kingdom',
+//     countryCode: 'GB',
+//     flag: '🇬🇧',
+//     server: 'London-Premium-02',
+//     isActive: false,
+//     daysLeft: 0,
+//     expiresAt: new Date(Date.now() - 5 * 24 * 60 * 60 * 1000).toISOString(),
+//     speed: '1 Gb/s',
+//     ping: 30,
+//     load: 45,
+//     plan: 'premium',
+//     price: 9.99,
+//     currency: 'USD'
+//   },
+//   {
+//     id: '5',
+//     name: 'Basic Netherlands VPN',
+//     country: 'Netherlands',
+//     countryCode: 'NL',
+//     flag: '🇳🇱',
+//     server: 'Amsterdam-Basic-01',
+//     isActive: true,
+//     daysLeft: 18,
+//     expiresAt: new Date(Date.now() + 18 * 24 * 60 * 60 * 1000).toISOString(),
+//     speed: '300 Mb/s',
+//     ping: 20,
+//     load: 52,
+//     plan: 'basic',
+//     price: 4.99,
+//     currency: 'USD'
+//   }
+// ];
 
 // Функция регистрации с автоматической авторизацией
 export async function register(email: string, password: string): Promise<LoginResponse> {
@@ -840,10 +844,7 @@ export async function checkServerConnection(connectionData: ServerConnectionData
       headers: {
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({
-        ip: connectionData.ip,
-        rootPassword: connectionData.rootPassword
-      }),
+      body: JSON.stringify(connectionData),
     });
 
     if (!response.ok) {
@@ -858,7 +859,14 @@ export async function checkServerConnection(connectionData: ServerConnectionData
     console.error('❌ Ошибка при проверке подключения к серверу:', error);
     return {
       success: false,
-      error: error instanceof Error ? error.message : 'Неизвестная ошибка при подключении'
+      checks: {
+        dns: false,
+        tcp: false,
+        sshHandshake: false,
+        auth: false
+      },
+      details: {},
+      warnings: [error instanceof Error ? error.message : 'Неизвестная ошибка при подключении']
     };
   }
 }
@@ -868,14 +876,14 @@ export async function deployWireGuardWithProgress(
   serverIp: string, 
   onProgress: (result: WireGuardDeploymentResult) => void
 ): Promise<WireGuardDeploymentResult> {
-  const steps = [
-    { id: 'env', name: 'Подготовка окружения', status: 'pending' as const, details: '', logs: [] },
-    { id: 'scripts', name: 'Загрузка скриптов', status: 'pending' as const, details: '', logs: [] },
-    { id: 'install', name: 'Установка WireGuard', status: 'pending' as const, details: '', logs: [] },
-    { id: 'config', name: 'Настройка конфигурации', status: 'pending' as const, details: '', logs: [] }
+  const steps: WireGuardDeploymentStep[] = [
+    { id: 'env', name: 'Подготовка окружения', status: 'pending', details: '', logs: [] },
+    { id: 'scripts', name: 'Загрузка скриптов', status: 'pending', details: '', logs: [] },
+    { id: 'install', name: 'Установка WireGuard', status: 'pending', details: '', logs: [] },
+    { id: 'config', name: 'Настройка конфигурации', status: 'pending', details: '', logs: [] }
   ];
   
-  const result = { success: true, steps: [...steps] };
+  const result: WireGuardDeploymentResult = { success: true, steps: [...steps] };
   
   // Детальная информация для каждого шага
   const stepDetails = {
@@ -978,17 +986,17 @@ export async function testServerReadinessWithProgress(
   serverIp: string,
   onProgress: (result: ServerTestingResult) => void
 ): Promise<ServerTestingResult> {
-  const tests = [
-    { id: 'ping', name: 'Проверка доступности сервера', status: 'pending' as const, details: '', logs: [] },
-    { id: 'wireguard', name: 'Проверка WireGuard', status: 'pending' as const, details: '', logs: [] },
-    { id: 'ports', name: 'Проверка открытых портов', status: 'pending' as const, details: '', logs: [] },
-    { id: 'config', name: 'Проверка конфигурации', status: 'pending' as const, details: '', logs: [] }
+  const tests: ServerTestResult[] = [
+    { id: 'ping', name: 'Проверка доступности сервера', status: 'pending', details: '', logs: [] },
+    { id: 'wireguard', name: 'Проверка WireGuard', status: 'pending', details: '', logs: [] },
+    { id: 'ports', name: 'Проверка открытых портов', status: 'pending', details: '', logs: [] },
+    { id: 'config', name: 'Проверка конфигурации', status: 'pending', details: '', logs: [] }
   ];
   
-  const result = { 
+  const result: ServerTestingResult = { 
     success: true, 
     tests: [...tests],
-    overallStatus: 'running' as const
+    overallStatus: 'running'
   };
   
   // Детальная информация для каждого теста
@@ -1143,7 +1151,7 @@ export async function testServerReadiness(serverIp: string): Promise<ServerTesti
 }
 
 // Создание VPN-сервиса (вызывает реальное API создания сервера)
-export async function createVpnService(config: VpnServiceConfig, serverIp: string): Promise<SellerServer> {
+export async function createVpnService(config: VpnServiceConfig, _serverIp: string): Promise<SellerServer> {
   // Преобразуем VpnServiceConfig в CreateServerForm для API
   const serverData = {
     name: config.name,
@@ -1161,26 +1169,26 @@ export async function createVpnService(config: VpnServiceConfig, serverIp: strin
   return await createServer(serverData);
 }
 
-// Вспомогательные функции для тестирования
-function getTestError(testId: string): string {
-  const errors: Record<string, string> = {
-    'ping': 'Сервер не отвечает на ping. Проверьте сетевые настройки.',
-    'wireguard': 'WireGuard не запущен. Попробуйте переустановить.',
-    'ports': 'Порт 51820 закрыт. Откройте порт в файрволе.',
-    'config': 'Ошибка в конфигурации. Проверьте настройки.'
-  };
-  return errors[testId] || 'Неизвестная ошибка';
-}
+// Вспомогательные функции для тестирования (не используются в новой версии)
+// function getTestError(testId: string): string {
+//   const errors: Record<string, string> = {
+//     'ping': 'Сервер не отвечает на ping. Проверьте сетевые настройки.',
+//     'wireguard': 'WireGuard не запущен. Попробуйте переустановить.',
+//     'ports': 'Порт 51820 закрыт. Откройте порт в файрволе.',
+//     'config': 'Ошибка в конфигурации. Проверьте настройки.'
+//   };
+//   return errors[testId] || 'Неизвестная ошибка';
+// }
 
-function getTestDetails(testId: string): string {
-  const details: Record<string, string> = {
-    'ping': 'Сервер отвечает за 15ms',
-    'wireguard': 'WireGuard работает корректно',
-    'ports': 'Порт 51820/UDP открыт',
-    'config': 'Конфигурация валидна'
-  };
-  return details[testId] || 'Тест пройден';
-}
+// function getTestDetails(testId: string): string {
+//   const details: Record<string, string> = {
+//     'ping': 'Сервер отвечает за 15ms',
+//     'wireguard': 'WireGuard работает корректно',
+//     'ports': 'Порт 51820/UDP открыт',
+//     'config': 'Конфигурация валидна'
+//   };
+//   return details[testId] || 'Тест пройден';
+// }
 
 // Функция для получения роли продавца
 export async function becomeSeller(request: BecomeSellerRequest): Promise<UserProfile> {
