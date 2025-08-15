@@ -8,7 +8,8 @@ import {
   checkServerConnection,
   deployWireGuardWithProgress,
   testServerReadinessWithProgress,
-  createVpnService
+  createVpnService,
+  deployWireGuard
 } from '../services/api';
 import type { 
   CreateServerState,
@@ -146,6 +147,14 @@ const CreateServer: React.FC = () => {
 
   // Обработчики для шага 2 - Настройка конфигурации протокола
   const handleConfigurationSubmit = async () => {
+    // Проверяем, что конфигурация WireGuard существует
+    if (!protocolForm.wg) {
+      notifications.general.loadingError();
+      return;
+    }
+    
+    // Сохраняем конфигурацию и переходим к следующему шагу
+    // Развертывание будет происходить на шаге 3 при нажатии кнопки
     setState(prev => ({ 
       ...prev, 
       protocolConfig: protocolForm,
@@ -155,14 +164,26 @@ const CreateServer: React.FC = () => {
   };
 
      // Обработчики для шага 3 - Развертывание WireGuard
-   const handleWireGuardDeploy = async () => {
+   const handleWireGuardDeployment = async () => {
      if (!state.connectionResult?.details?.resolvedIp) return;
      
      setState(prev => ({ ...prev, isProcessing: true }));
      
      try {
+       // Формируем данные для отправки на бек
+       const deploymentData = {
+         ssh: connectionForm.ssh,
+         wg: {
+           ...protocolForm.wg,
+           endpoint: `${state.connectionResult.details.resolvedIp}:${protocolForm.wg?.listenPort || 51820}`
+         }
+       };
+       
+       console.log('Отправляем данные для развертывания WireGuard:', deploymentData);
+       
        const result = await deployWireGuardWithProgress(
          state.connectionResult.details.resolvedIp,
+         deploymentData,
          (progressResult) => {
            // Обновляем состояние в реальном времени
            setState(prev => ({
@@ -316,6 +337,7 @@ const CreateServer: React.FC = () => {
             protocolConfig={state.protocolConfig}
             isProcessing={state.isProcessing}
             serverIp={state.connectionResult?.details?.resolvedIp}
+            connectionData={connectionForm} // Передаю данные подключения
             onConfigChange={handleProtocolConfigChange}
             onSubmit={handleConfigurationSubmit}
           />
@@ -327,7 +349,7 @@ const CreateServer: React.FC = () => {
             deploymentResult={state.deploymentResult}
             isProcessing={state.isProcessing}
             serverIp={state.connectionResult?.details?.resolvedIp || ''}
-            onDeploy={handleWireGuardDeploy}
+            onDeploy={handleWireGuardDeployment}
           />
         )}
 

@@ -874,8 +874,25 @@ export async function checkServerConnection(connectionData: ServerConnectionData
 // Шаг 2: Развертывание WireGuard (с обновлениями в реальном времени)
 export async function deployWireGuardWithProgress(
   serverIp: string, 
+  deploymentData: any,
   onProgress: (result: WireGuardDeploymentResult) => void
 ): Promise<WireGuardDeploymentResult> {
+  // Сначала вызываем реальный API для инициализации процесса
+  try {
+    const realResult = await deployWireGuard(serverIp, deploymentData);
+    if (!realResult.success) {
+      // Если API вернул ошибку, возвращаем её сразу
+      return realResult;
+    }
+  } catch (error) {
+    // Если API упал с ошибкой, возвращаем ошибку
+    return {
+      success: false,
+      steps: [],
+      error: error instanceof Error ? error.message : 'Ошибка при инициализации развертывания'
+    };
+  }
+
   const steps: WireGuardDeploymentStep[] = [
     { id: 'env', name: 'Подготовка окружения', status: 'pending', details: '', logs: [] },
     { id: 'scripts', name: 'Загрузка скриптов', status: 'pending', details: '', logs: [] },
@@ -963,22 +980,9 @@ export async function deployWireGuardWithProgress(
     onProgress({ ...result }); // Обновляем UI при завершении шага
   }
   
-  // После успешной имитации, вызываем реальное API для развертывания
-  try {
-    const realResult = await deployWireGuard(serverIp);
-    if (realResult.success) {
-      return result; // Возвращаем результат имитации с успехом
-    } else {
-      // Если реальное API вернуло ошибку, обновляем результат
-      result.success = false;
-      result.error = realResult.error;
-      return result;
-    }
-  } catch (error) {
-    result.success = false;
-    result.error = error instanceof Error ? error.message : 'Ошибка при развертывании WireGuard';
-    return result;
-  }
+  // После успешной имитации, возвращаем результат имитации
+  // Реальный API уже вызван в начале функции
+  return result;
 }
 
 // Шаг 3: Тестирование сервера (с обновлениями в реальном времени)
@@ -1101,11 +1105,25 @@ export async function testServerReadinessWithProgress(
 }
 
 // Развертывание WireGuard на сервере
-export async function deployWireGuard(serverIp: string): Promise<WireGuardDeploymentResult> {
+export async function deployWireGuard(serverIp: string, deploymentData?: any): Promise<WireGuardDeploymentResult> {
   try {
-    const response = await authenticatedFetch(`/v1/servers/deploy-wireguard?serverIp=${encodeURIComponent(serverIp)}`, {
-      method: 'POST',
-    });
+    let response;
+    
+    if (deploymentData) {
+      // Отправляем полные данные конфигурации
+      response = await authenticatedFetch('/v1/servers/deploy-wireguard', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(deploymentData),
+      });
+    } else {
+      // Обратная совместимость - только IP сервера
+      response = await authenticatedFetch(`/v1/servers/deploy-wireguard?serverIp=${encodeURIComponent(serverIp)}`, {
+        method: 'POST',
+      });
+    }
 
     if (!response.ok) {
       const errorData = await response.json().catch(() => ({}));

@@ -18,8 +18,6 @@ import {
   Database,
   RotateCcw,
   XCircle,
-  Cable,
-  Lock,
   Link,
   Zap,
   Copy,
@@ -29,11 +27,13 @@ import StepContainer from './StepContainer';
 import type { VpnProtocolConfig, WireGuardConfig } from '../../utils/types';
 import wireguardIcon from '../../assets/icons/wireguard.svg';
 import openvpnIcon from '../../assets/icons/openvpn.svg';
+import type { ServerConnectionData } from '../../utils/types'; // Добавляю данные подключения
 
 interface ConfigurationStepProps {
   protocolConfig: VpnProtocolConfig | null;
   isProcessing: boolean;
   serverIp?: string;
+  connectionData: ServerConnectionData; // Добавляю данные подключения
   onConfigChange: (config: VpnProtocolConfig) => void;
   onSubmit: () => void;
 }
@@ -55,6 +55,7 @@ const ConfigurationStep: React.FC<ConfigurationStepProps> = ({
   protocolConfig,
   isProcessing,
   serverIp,
+  connectionData, // Добавляю в деструктуризацию
   onConfigChange,
   onSubmit
 }) => {
@@ -63,8 +64,10 @@ const ConfigurationStep: React.FC<ConfigurationStepProps> = ({
 
   // Функция для автоматического формирования endpoint
   const generateEndpoint = (port: number) => {
-    if (!serverIp) return 'vpn.example.com:51820';
-    return `${serverIp}:${port}`;
+    // Используем IP из данных подключения, если serverIp недоступен
+    const ip = serverIp || connectionData?.ssh?.host;
+    if (!ip) return 'vpn.example.com:51820';
+    return `${ip}:${port}`;
   };
 
   // Функция для копирования endpoint в буфер обмена
@@ -239,6 +242,20 @@ const ConfigurationStep: React.FC<ConfigurationStepProps> = ({
       currentConfig.wg.dns.length > 0 &&
       currentConfig.wg.dns.some(dns => dns.trim() !== '')
     );
+  };
+
+  // Функция для отправки данных на бек
+  const handleSubmit = async () => {
+    if (!isFormValid() || !connectionData) return;
+    
+    try {
+      // Просто вызываем onSubmit для перехода к следующему шагу
+      // Данные будут отправлены на шаге 3 при нажатии кнопки "Развернуть WireGuard"
+      onSubmit();
+      
+    } catch (error) {
+      console.error('Ошибка при переходе к следующему шагу:', error);
+    }
   };
 
   return (
@@ -559,7 +576,7 @@ const ConfigurationStep: React.FC<ConfigurationStepProps> = ({
                               sideOffset={5}
                             >
                               <p className="text-gray-700">
-                                Адрес автоматически формируется из IP сервера ({serverIp || 'неизвестен'}) и UDP порта. 
+                                Адрес автоматически формируется из IP сервера ({serverIp || connectionData?.ssh?.host || 'неизвестен'}) и UDP порта. 
                                 Клиенты будут использовать этот адрес для подключения.
                               </p>
                               <Tooltip.Arrow className="fill-white" />
@@ -903,7 +920,7 @@ const ConfigurationStep: React.FC<ConfigurationStepProps> = ({
 
           {/* Кнопка продолжения */}
           <motion.button
-            onClick={onSubmit}
+            onClick={handleSubmit} // Заменяю onSubmit на handleSubmit
             disabled={isProcessing || !isFormValid()}
             whileHover={{ scale: isProcessing || !isFormValid() ? 1 : 1.01 }}
             whileTap={{ scale: isProcessing || !isFormValid() ? 1 : 0.99 }}
