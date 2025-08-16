@@ -20,9 +20,12 @@ import type {
   CreateSubscriptionPlanForm
 } from "../utils/types";
 
+// Базовый URL для API
+const API_BASE_URL = "http://localhost:8080/api";
+
 // Создаем базовый axios инстанс для интеграции с backend через API Gateway
 const api = axios.create({
-  baseURL: "http://localhost:8080/api",
+  baseURL: API_BASE_URL,
   headers: {
     'Content-Type': 'application/json',
   },
@@ -1104,7 +1107,7 @@ export async function testServerReadinessWithProgress(
   }
 }
 
-// Развертывание WireGuard на сервере
+// Развертывание WireGuard на сервере (старый метод для совместимости)
 export async function deployWireGuard(serverIp: string, deploymentData?: any): Promise<WireGuardDeploymentResult> {
   try {
     let response;
@@ -1141,6 +1144,148 @@ export async function deployWireGuard(serverIp: string, deploymentData?: any): P
       error: error instanceof Error ? error.message : 'Неизвестная ошибка при развертывании'
     };
   }
+}
+
+// утилита: открыть SSE потоком fetch с Bearer-токеном
+function openSseWithFetch<T>(
+    url: string,
+    token: string,
+    onEvent: (ev: T) => void,
+    onNamed?: (name: string, ev: T) => void,
+    onComplete?: () => void,
+    onError?: (err: Error) => void
+): () => void {
+  const ctrl = new AbortController();
+
+  (async () => {
+    try {
+      const res = await fetch(url, {
+        method: 'GET',
+        headers: { Authorization: `Bearer ${token}`, Accept: 'text/event-stream' },
+        signal: ctrl.signal,
+        // если используете cookie-сессию — добавьте:
+        // credentials: 'include',
+      });
+
+      if (!res.ok || !res.body) {
+        throw new Error(`SSE HTTP ${res.status}`);
+      }
+
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder('utf-8');
+      let buffer = '';
+      let eventName: string | null = null;
+
+      // Читаем чанки и парсим по спецификации SSE:
+      // блоки разделяются \n\n; внутри — строки вида "event: NAME" и "data: {...}"
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+
+        buffer += decoder.decode(value, { stream: true });
+
+        let sepIndex: number;
+        while ((sepIndex = buffer.indexOf('\n\n')) !== -1) {
+          const rawEvent = buffer.slice(0, sepIndex);
+          buffer = buffer.slice(sepIndex + 2);
+
+          let dataLine = '';
+          eventName = null;
+          for (const line of rawEvent.split(/\r?\n/)) {
+            if (line.startsWith('event:')) {
+              eventName = line.slice(6).trim();
+            } else if (line.startsWith('data:')) {
+              dataLine += line.slice(5).trim();
+            }
+          }
+
+          if (!dataLine) continue;
+          try {
+            const payload = JSON.parse(dataLine) as T;
+            if (eventName) {
+              onNamed?.(eventName, payload);
+              if (eventName === 'DONE') {
+                onComplete?.();
+                ctrl.abort();
+              } else if (eventName === 'FAILED') {
+                onError?.(new Error((payload as any).message || 'FAILED'));
+                ctrl.abort();
+              }
+            } else {
+              onEvent(payload);
+            }
+          } catch (e) {
+            // некорректный JSON в data — просто лог
+            console.error('SSE parse error:', e);
+          }
+        }
+      }
+
+      onComplete?.();
+    } catch (e: any) {
+      if (e.name !== 'AbortError') {
+        onError?.(e instanceof Error ? e : new Error(String(e)));
+      }
+    }
+  })();
+
+  // функция отмены
+  return () => ctrl.abort();
+}
+
+// Интерфейс для события развертывания
+export interface DeploymentEvent {
+  ts: string;
+  jobId: string;
+  seq: number;
+  stage: string;
+  level: 'INFO' | 'WARNING' | 'ERROR' | 'DEBUG';
+  message: string;
+  progress: number;
+  details?: Record<string, any>;
+}
+
+// 1) POST инициализация (убедитесь, что тут токен реально попадает в заголовки!)
+const startDeploy = async (deploymentData: any): Promise<{ jobId: string }> => {
+  const res = await authenticatedFetch('/v1/servers/deploy-wireguard', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      // !!! authenticatedFetch должен сам подставлять Authorization.
+      // Если нет — добавьте: Authorization: `Bearer ${localStorage.getItem('authToken')}`
+    },
+    body: JSON.stringify(deploymentData),
+  });
+  if (!res.ok) throw new Error('Ошибка инициализации развертывания');
+  return res.json();
+};
+
+export async function deployWireGuardStream(
+    deploymentData: any,
+    onEvent: (event: DeploymentEvent) => void,
+    onComplete?: () => void,
+    onError?: (error: Error) => void
+): Promise<() => void> {
+  const token = localStorage.getItem('authToken');
+  if (!token) throw new Error('Нет токена авторизации');
+
+  const { jobId } = await startDeploy(deploymentData);
+
+  const url = `${API_BASE_URL}/v1/servers/deploy-wireguard/stream/${encodeURIComponent(jobId)}`;
+
+  // Подписка через fetch-стрим
+  const cancel = openSseWithFetch<DeploymentEvent>(
+      url,
+      token,
+      // default message
+      (ev) => onEvent(ev),
+      // named events
+      (name, ev) => onEvent(ev),
+      onComplete,
+      onError
+  );
+
+  return cancel;
 }
 
 // Тестирование готовности сервера

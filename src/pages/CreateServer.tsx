@@ -6,11 +6,11 @@ import { Footer } from '../components';
 import { notifications } from '../utils/notifications';
 import { 
   checkServerConnection,
-  deployWireGuardWithProgress,
   testServerReadinessWithProgress,
   createVpnService,
-  deployWireGuard
+  deployWireGuardStream
 } from '../services/api';
+import type { DeploymentEvent } from '../services/api';
 import type { 
   CreateServerState,
   ServerConnectionData,
@@ -179,32 +179,149 @@ const CreateServer: React.FC = () => {
          }
        };
        
-       console.log('Отправляем данные для развертывания WireGuard:', deploymentData);
-       
-       const result = await deployWireGuardWithProgress(
-         state.connectionResult.details.resolvedIp,
-         deploymentData,
-         (progressResult) => {
-           // Обновляем состояние в реальном времени
-           setState(prev => ({
-             ...prev,
-             deploymentResult: progressResult
-           }));
-         }
-       );
+       // Инициализируем результат развертывания
+       const steps = [
+         { id: 'QUEUED', name: 'Задача в очереди', status: 'pending' as const, details: '', logs: [] },
+         { id: 'PRECHECK_LOCAL', name: 'Локальная подготовка', status: 'pending' as const, details: '', logs: [] },
+         { id: 'CONNECT_SSH', name: 'Подключение по SSH', status: 'pending' as const, details: '', logs: [] },
+         { id: 'DISCOVER_OS', name: 'Определение ОС', status: 'pending' as const, details: '', logs: [] },
+         { id: 'PRECHECK_NETWORK', name: 'Проверка сети', status: 'pending' as const, details: '', logs: [] },
+         { id: 'INSTALL_WG', name: 'Установка WireGuard', status: 'pending' as const, details: '', logs: [] },
+         { id: 'KERNEL_TUNING', name: 'Настройка ядра', status: 'pending' as const, details: '', logs: [] },
+         { id: 'FIREWALL_SETUP', name: 'Настройка файрвола', status: 'pending' as const, details: '', logs: [] },
+         { id: 'KEYS_AND_CONFIG', name: 'Генерация ключей и конфигурации', status: 'pending' as const, details: '', logs: [] },
+         { id: 'SERVICE_ENABLE', name: 'Включение сервиса', status: 'pending' as const, details: '', logs: [] },
+         { id: 'SERVICE_START', name: 'Запуск сервиса', status: 'pending' as const, details: '', logs: [] },
+         { id: 'HEALTHCHECK', name: 'Проверка работоспособности', status: 'pending' as const, details: '', logs: [] }
+       ];
        
        setState(prev => ({
          ...prev,
-         deploymentResult: result,
-         isProcessing: false,
-         currentStep: result.success ? 4 : 3
+         deploymentResult: { success: true, steps }
        }));
        
-       if (result.success) {
-         notifications.general.success('WireGuard успешно установлен!');
-       } else {
-         notifications.general.loadingError();
-       }
+       // Используем SSE стриминг
+       const cancelStream = await deployWireGuardStream(
+         deploymentData,
+         (event: DeploymentEvent) => {
+           
+           // Обновляем шаги на основе события
+           setState(prev => {
+             if (!prev.deploymentResult) return prev;
+             
+             const updatedSteps = prev.deploymentResult.steps.map(step => {
+               if (step.id === event.stage) {
+                 // Создаем новый массив логов, чтобы React увидел изменения
+                 const currentLogs = step.logs || [];
+                 const newLogs = [...currentLogs];
+                 
+                 // Добавляем новое сообщение, если его еще нет
+                 if (event.message && !newLogs.includes(event.message)) {
+                   newLogs.push(event.message);
+                 }
+                 
+                 // Определяем статус шага на основе события
+                 let newStatus: 'pending' | 'running' | 'completed' | 'error' = 'running';
+                 
+                 if (event.stage === 'FAILED') {
+                   newStatus = 'error';
+                 } else if (event.stage === 'DONE') {
+                   newStatus = 'completed';
+                 } else if (event.level === 'ERROR') {
+                   newStatus = 'error';
+                 } else if (event.stage === 'QUEUED') {
+                   newStatus = 'running';
+                 } else if (event.stage === 'PRECHECK_LOCAL') {
+                   newStatus = 'running';
+                 } else {
+                   newStatus = 'running';
+                 }
+                 
+                 return {
+                   ...step,
+                   status: newStatus,
+                   details: event.details ? JSON.stringify(event.details) : event.message,
+                   logs: newLogs
+                 };
+               } else {
+                 // Проверяем, должен ли этот шаг быть завершен
+                 const currentStepIndex = steps.findIndex(s => s.id === step.id);
+                 const eventStepIndex = steps.findIndex(s => s.id === event.stage);
+                 
+                 // Если это предыдущий шаг и он еще не завершен, помечаем как завершенный
+                 if (currentStepIndex < eventStepIndex && step.status === 'pending') {
+                   return { ...step, status: 'completed' as const };
+                 }
+               }
+               return step;
+             });
+
+             return {
+               ...prev,
+               deploymentResult: {
+                 ...prev.deploymentResult,
+                 steps: updatedSteps
+               }
+             };
+           });
+         },
+         () => {
+           // onComplete
+           setState(prev => {
+             if (!prev.deploymentResult) return prev;
+             
+             // Помечаем все шаги как завершенные
+             const updatedSteps = prev.deploymentResult.steps.map(step => {
+               if (step.status === 'running' || step.status === 'pending') {
+                 return { ...step, status: 'completed' as const };
+               }
+               return step;
+             });
+             
+             return {
+               ...prev,
+               isProcessing: false,
+               currentStep: 4,
+               deploymentResult: {
+                 ...prev.deploymentResult,
+                 success: true,
+                 steps: updatedSteps
+               }
+             };
+           });
+           notifications.general.success('WireGuard успешно установлен!');
+         },
+         (error) => {
+           // onError
+           setState(prev => {
+             if (!prev.deploymentResult) return prev;
+             
+             // Помечаем все шаги как завершенные с ошибкой или успешно
+             const updatedSteps = prev.deploymentResult.steps.map(step => {
+               if (step.status === 'running' || step.status === 'pending') {
+                 return { ...step, status: 'error' as const };
+               }
+               return step;
+             });
+             
+             return {
+               ...prev,
+               isProcessing: false,
+               deploymentResult: {
+                 ...prev.deploymentResult,
+                 success: false,
+                 error: error.message,
+                 steps: updatedSteps
+               }
+             };
+           });
+           notifications.general.loadingError();
+         }
+       );
+       
+       // Можно сохранить функцию отмены для последующего использования
+       // например, если пользователь захочет отменить развертывание
+       
      } catch (error) {
        setState(prev => ({ ...prev, isProcessing: false }));
        notifications.general.loadingError();
