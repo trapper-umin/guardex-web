@@ -99,14 +99,12 @@ const CreateServer: React.FC = () => {
     'Высокая приватность'
   ]);
 
-  // Проверка авторизации
   useEffect(() => {
     if (!isAuthenticated) {
       navigate(ROUTES.LOGIN);
     }
   }, [isAuthenticated, navigate]);
 
-  // Обработчики для шага 1 - Подключение сервера
   const handleConnectionSubmit = async () => {
     setState(prev => ({ ...prev, isProcessing: true }));
     
@@ -120,14 +118,12 @@ const CreateServer: React.FC = () => {
         currentStep: result.success ? 2 : 1
       }));
       
-      if (result.success) {
-        notifications.general.success('Подключение к серверу установлено!');
-        // Можно добавить логику для автоматического определения региона на основе IP
-        if (result.details.resolvedIp) {
-          // TODO: Добавить определение региона по IP
-          console.log('Сервер подключен:', result.details.resolvedIp);
-        }
-      } else {
+             if (result.success) {
+         notifications.general.success('Подключение к серверу установлено!');
+         if (result.details.resolvedIp) {
+           console.log('Сервер подключен:', result.details.resolvedIp);
+         }
+       } else {
         notifications.general.loadingError();
       }
     } catch (error) {
@@ -136,7 +132,6 @@ const CreateServer: React.FC = () => {
     }
   };
 
-  // Обработчик изменения конфигурации протокола
   const handleProtocolConfigChange = (config: VpnProtocolConfig) => {
     setProtocolForm(config);
     setState(prev => ({
@@ -145,32 +140,26 @@ const CreateServer: React.FC = () => {
     }));
   };
 
-  // Обработчики для шага 2 - Настройка конфигурации протокола
   const handleConfigurationSubmit = async () => {
-    // Проверяем, что конфигурация WireGuard существует
-    if (!protocolForm.wg) {
-      notifications.general.loadingError();
-      return;
-    }
-    
-    // Сохраняем конфигурацию и переходим к следующему шагу
-    // Развертывание будет происходить на шаге 3 при нажатии кнопки
-    setState(prev => ({ 
-      ...prev, 
-      protocolConfig: protocolForm,
-      currentStep: 3
-    }));
-    notifications.general.success('Конфигурация протокола сохранена!');
+         if (!protocolForm.wg) {
+       notifications.general.loadingError();
+       return;
+     }
+     
+           setState(prev => ({ 
+        ...prev, 
+        protocolConfig: protocolForm,
+        currentStep: 3
+      }));
+      notifications.general.success('Конфигурация протокола сохранена!');
   };
 
-     // Обработчики для шага 3 - Развертывание WireGuard
    const handleWireGuardDeployment = async () => {
      if (!state.connectionResult?.details?.resolvedIp) return;
      
      setState(prev => ({ ...prev, isProcessing: true }));
      
      try {
-       // Формируем данные для отправки на бек
        const deploymentData = {
          ssh: connectionForm.ssh,
          wg: {
@@ -179,7 +168,6 @@ const CreateServer: React.FC = () => {
          }
        };
        
-       // Инициализируем результат развертывания
        const steps = [
          { id: 'QUEUED', name: 'Задача в очереди', status: 'pending' as const, details: '', logs: [] },
          { id: 'PRECHECK_LOCAL', name: 'Локальная подготовка', status: 'pending' as const, details: '', logs: [] },
@@ -200,10 +188,11 @@ const CreateServer: React.FC = () => {
          deploymentResult: { success: true, steps }
        }));
        
-       // Используем SSE стриминг
        const cancelStream = await deployWireGuardStream(
          deploymentData,
          (event: DeploymentEvent) => {
+           // Определяем текущий активный шаг
+           const currentActiveStepIndex = steps.findIndex(s => s.id === event.stage);
            
            // Обновляем шаги на основе события
            setState(prev => {
@@ -211,16 +200,13 @@ const CreateServer: React.FC = () => {
              
              const updatedSteps = prev.deploymentResult.steps.map(step => {
                if (step.id === event.stage) {
-                 // Создаем новый массив логов, чтобы React увидел изменения
                  const currentLogs = step.logs || [];
                  const newLogs = [...currentLogs];
                  
-                 // Добавляем новое сообщение, если его еще нет
                  if (event.message && !newLogs.includes(event.message)) {
                    newLogs.push(event.message);
                  }
                  
-                 // Определяем статус шага на основе события
                  let newStatus: 'pending' | 'running' | 'completed' | 'error' = 'running';
                  
                  if (event.stage === 'FAILED') {
@@ -233,8 +219,18 @@ const CreateServer: React.FC = () => {
                    newStatus = 'running';
                  } else if (event.stage === 'PRECHECK_LOCAL') {
                    newStatus = 'running';
+                 } else if (event.stage === 'HEALTHCHECK') {
+                   newStatus = 'running';
                  } else {
                    newStatus = 'running';
+                 }
+                 
+                 if (event.stage === 'DONE' || event.stage === 'COMPLETED') {
+                   newStatus = 'completed';
+                 }
+                 
+                 if (step.id === 'HEALTHCHECK' && (event.stage === 'DONE' || event.stage === 'COMPLETED')) {
+                   newStatus = 'completed';
                  }
                  
                  return {
@@ -244,13 +240,44 @@ const CreateServer: React.FC = () => {
                    logs: newLogs
                  };
                } else {
-                 // Проверяем, должен ли этот шаг быть завершен
                  const currentStepIndex = steps.findIndex(s => s.id === step.id);
-                 const eventStepIndex = steps.findIndex(s => s.id === event.stage);
                  
-                 // Если это предыдущий шаг и он еще не завершен, помечаем как завершенный
-                 if (currentStepIndex < eventStepIndex && step.status === 'pending') {
+                 if (currentStepIndex < currentActiveStepIndex && step.status === 'pending') {
                    return { ...step, status: 'completed' as const };
+                 }
+                 
+                 if (currentStepIndex < currentActiveStepIndex && step.status === 'running') {
+                   return { ...step, status: 'completed' as const };
+                 }
+                 
+                 if (currentStepIndex > currentActiveStepIndex && step.status === 'pending') {
+                   return step;
+                 }
+                 
+                 if (currentStepIndex === currentActiveStepIndex && step.status === 'completed') {
+                   const nextStep = steps[currentStepIndex + 1];
+                   if (nextStep && nextStep.status === 'pending') {
+                     setTimeout(() => {
+                       setState(prev => {
+                         if (!prev.deploymentResult) return prev;
+                         
+                         const updatedSteps = prev.deploymentResult.steps.map(s => {
+                           if (s.id === nextStep.id) {
+                             return { ...s, status: 'running' as const };
+                           }
+                           return s;
+                         });
+                         
+                         return {
+                           ...prev,
+                           deploymentResult: {
+                             ...prev.deploymentResult,
+                             steps: updatedSteps
+                           }
+                         };
+                       });
+                     }, 100);
+                   }
                  }
                }
                return step;
@@ -266,11 +293,9 @@ const CreateServer: React.FC = () => {
            });
          },
          () => {
-           // onComplete
            setState(prev => {
              if (!prev.deploymentResult) return prev;
              
-             // Помечаем все шаги как завершенные
              const updatedSteps = prev.deploymentResult.steps.map(step => {
                if (step.status === 'running' || step.status === 'pending') {
                  return { ...step, status: 'completed' as const };
@@ -292,13 +317,11 @@ const CreateServer: React.FC = () => {
            notifications.general.success('WireGuard успешно установлен!');
          },
          (error) => {
-           // onError
            setState(prev => {
              if (!prev.deploymentResult) return prev;
              
-             // Помечаем все шаги как завершенные с ошибкой или успешно
              const updatedSteps = prev.deploymentResult.steps.map(step => {
-               if (step.status === 'running' || step.status === 'pending') {
+               if (step.status === 'running') {
                  return { ...step, status: 'error' as const };
                }
                return step;
@@ -319,8 +342,7 @@ const CreateServer: React.FC = () => {
          }
        );
        
-       // Можно сохранить функцию отмены для последующего использования
-       // например, если пользователь захочет отменить развертывание
+
        
      } catch (error) {
        setState(prev => ({ ...prev, isProcessing: false }));
@@ -328,7 +350,6 @@ const CreateServer: React.FC = () => {
      }
    };
 
-     // Обработчики для шага 4 - Тестирование
    const startServerTesting = async () => {
      if (!state.connectionResult?.details?.resolvedIp) return;
      
@@ -338,7 +359,6 @@ const CreateServer: React.FC = () => {
        const result = await testServerReadinessWithProgress(
          state.connectionResult.details.resolvedIp,
          (progressResult) => {
-           // Обновляем состояние в реальном времени
            setState(prev => ({
              ...prev,
              testingResult: progressResult
@@ -364,14 +384,12 @@ const CreateServer: React.FC = () => {
      }
    };
 
-  // Запуск тестирования при переходе на шаг 4
   useEffect(() => {
     if (state.currentStep === 4 && !state.testingResult && !state.isProcessing) {
       startServerTesting();
     }
   }, [state.currentStep]);
 
-  // Обработчики для шага 5 - Настройка сервиса
   const handleServiceSubmit = async () => {
     if (!state.connectionResult?.details?.resolvedIp) return;
     
@@ -396,22 +414,21 @@ const CreateServer: React.FC = () => {
     }));
   };
 
-  // Обработчики для форм
   const handleConnectionFormChange = (field: string, value: any) => {
     setConnectionForm(prev => {
       if (field.startsWith('ssh.')) {
-        const sshField = field.substring(4); // Убираем префикс 'ssh.'
+        const sshField = field.substring(4);
         return {
           ...prev,
           ssh: {
-            ...prev.ssh,
-            [sshField]: value
-          }
-        };
-      }
-      return prev;
-    });
-  };
+             ...prev.ssh,
+             [sshField]: value
+           }
+         };
+       }
+       return prev;
+     });
+   };
 
   const handleServiceFormChange = (field: keyof VpnServiceConfig, value: any) => {
     setServiceForm(prev => ({ ...prev, [field]: value }));
@@ -424,7 +441,6 @@ const CreateServer: React.FC = () => {
   return (
     <div className="min-h-screen bg-gray-50">
       <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        {/* Заголовок */}
         <div className="mb-8">
           <h1 className="text-3xl sm:text-4xl font-bold text-gray-900 mb-2">
             Создание VPN-сервера
@@ -434,10 +450,8 @@ const CreateServer: React.FC = () => {
           </p>
         </div>
 
-                         {/* Прогресс-бар */}
         <ProgressBar currentStep={state.currentStep} />
 
-        {/* Шаг 1: Подключение сервера */}
         {state.currentStep === 1 && (
           <ConnectionStep
             connectionForm={connectionForm}
@@ -448,19 +462,17 @@ const CreateServer: React.FC = () => {
           />
         )}
 
-        {/* Шаг 2: Настройка конфигурации */}
         {state.currentStep === 2 && (
           <ConfigurationStep
             protocolConfig={state.protocolConfig}
             isProcessing={state.isProcessing}
             serverIp={state.connectionResult?.details?.resolvedIp}
-            connectionData={connectionForm} // Передаю данные подключения
+            connectionData={connectionForm}
             onConfigChange={handleProtocolConfigChange}
             onSubmit={handleConfigurationSubmit}
           />
         )}
 
-        {/* Шаг 3: Развертывание WireGuard */}
         {state.currentStep === 3 && (
           <WireGuardDeploymentStep
             deploymentResult={state.deploymentResult}
@@ -470,9 +482,6 @@ const CreateServer: React.FC = () => {
           />
         )}
 
-
-
-        {/* Шаг 4: Тестирование */}
         {state.currentStep === 4 && (
           <TestingStep
             testingResult={state.testingResult}
@@ -481,7 +490,6 @@ const CreateServer: React.FC = () => {
           />
         )}
 
-        {/* Шаг 5: Настройка VPN-сервиса */}
         {state.currentStep === 5 && (
           <ServiceConfigurationStep
             serviceForm={serviceForm}

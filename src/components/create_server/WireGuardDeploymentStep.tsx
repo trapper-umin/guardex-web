@@ -175,7 +175,24 @@ const WireGuardDeploymentStep: React.FC<WireGuardDeploymentStepProps> = ({
                     
                     <div className="text-sm text-blue-700">
                       {deploymentResult.steps.filter(s => s.status === 'completed').length} из {deploymentResult.steps.length} шагов завершено
+                      {deploymentResult.steps.filter(s => s.status === 'running').length > 0 && (
+                        <span className="ml-2 text-blue-600">
+                          • {deploymentResult.steps.filter(s => s.status === 'running').length} выполняется
+                        </span>
+                      )}
+                      {deploymentResult.steps.filter(s => s.status === 'error').length > 0 && (
+                        <span className="ml-2 text-red-600">
+                          • {deploymentResult.steps.filter(s => s.status === 'error').length} с ошибками
+                        </span>
+                      )}
                     </div>
+                    
+                    {/* Текущий активный шаг */}
+                    {deploymentResult.steps.filter(s => s.status === 'running').length > 0 && (
+                      <div className="text-xs text-blue-600 mt-2">
+                        Текущий шаг: {deploymentResult.steps.find(s => s.status === 'running')?.name}
+                      </div>
+                    )}
                   </div>
                 </div>
               </motion.div>
@@ -202,28 +219,31 @@ const WireGuardDeploymentStep: React.FC<WireGuardDeploymentStepProps> = ({
                       </div>
                                              <div className="flex-1">
                          <h4 className="font-semibold text-lg text-gray-900">{step.name}</h4>
-                         {step.details && (
-                           <p className={`text-sm mt-1 ${getStatusTextColor(step.status)}`}>
-                             {step.details}
-                           </p>
-                         )}
-                         {/* Отладочная информация */}
-                         <div className="text-xs text-gray-500 mt-1">
-                           ID: {step.id} | Логи: {step.logs?.length || 0} | Статус: {step.status}
-                         </div>
-                       </div>
-                      <div className="flex items-center space-x-2">
-                        {step.status === 'running' && (
-                          <motion.div
-                            className="flex items-center space-x-2 text-blue-600 text-sm"
-                            animate={{ opacity: [1, 0.5, 1] }}
-                            transition={{ duration: 1.5, repeat: Infinity }}
-                          >
-                            <Loader2 className="w-4 h-4 animate-spin" />
-                            <span>Выполняется...</span>
-                          </motion.div>
-                        )}
-                      </div>
+                         
+                  </div>
+                  <div className="flex items-center space-x-2">
+                    {step.status === 'running' && (
+                      <motion.div
+                        className="flex items-center space-x-2 text-blue-600 text-sm"
+                        animate={{ opacity: [1, 0.5, 1] }}
+                        transition={{ duration: 1.5, repeat: Infinity }}
+                      >
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                        <span>Выполняется...</span>
+                      </motion.div>
+                    )}
+                    {step.status === 'completed' && (
+                      <motion.div
+                        className="flex items-center space-x-2 text-green-600 text-sm"
+                        initial={{ opacity: 0, scale: 0.8 }}
+                        animate={{ opacity: 1, scale: 1 }}
+                        transition={{ duration: 0.3 }}
+                      >
+                        <CheckCircle2 className="w-4 h-4" />
+                        <span>Завершено</span>
+                      </motion.div>
+                    )}
+                  </div>
                     </div>
 
                                          {/* Логи выполнения */}
@@ -234,10 +254,7 @@ const WireGuardDeploymentStep: React.FC<WireGuardDeploymentStepProps> = ({
                          animate={{ opacity: 1, height: 'auto' }}
                          transition={{ duration: 0.3 }}
                        >
-                         {/* Отладочная информация */}
-                         <div className="text-xs text-gray-500 mb-2">
-                           Логов: {step.logs.length} | Статус: {step.status} | ID: {step.id}
-                         </div>
+
                         <div className="bg-gray-900 rounded-lg p-4 font-mono text-sm">
                           <div className="flex items-center justify-between mb-3">
                             <div className="flex items-center space-x-2">
@@ -285,7 +302,11 @@ const WireGuardDeploymentStep: React.FC<WireGuardDeploymentStepProps> = ({
                                 <span className="text-gray-500 mr-2 flex-shrink-0">
                                   [{String(logIndex + 1).padStart(2, '0')}]
                                 </span>
-                                <span className={logIndex === step.logs!.length - 1 ? 'animate-pulse' : ''}>
+                                <span className={`${
+                                  logIndex === step.logs!.length - 1 && step.status === 'running' 
+                                    ? 'animate-pulse text-yellow-400' 
+                                    : 'text-green-400'
+                                }`}>
                                   {log}
                                 </span>
                               </motion.div>
